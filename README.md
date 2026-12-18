@@ -19,12 +19,16 @@ arriving whether or not this bot holds — so the binding constraint is
 position size in the rare coin that completes. The harness caps each
 reply's buy at 1% of real reserve, but replies arrive every slot.
 
-- **First ticket on proven demand.** A young coin whose real reserve first
-  reaches a few SOL, with several distinct recent buyers, flow not
-  dominated by sellers, and no early creator dump, gets a cap-sized buy.
-- **Accumulate every batch.** While the coin stays alive, the bot keeps
-  buying the per-reply cap slot after slot up to a per-coin budget,
-  building a position far larger than any single order permits.
+- **First ticket on proven, fast demand.** A young coin whose real reserve
+  first reaches a few SOL, with several distinct recent buyers, flow not
+  dominated by sellers, no early creator dump, and a fast reserve build
+  over the preceding minute, gets a cap-sized buy. Slow crossings are
+  skipped: breadth without momentum has not paid.
+- **Accumulate every batch, through shallow dips.** While the coin stays
+  alive, the bot keeps buying the per-reply cap slot after slot up to a
+  per-coin budget of roughly the whole account equity, and keeps adding
+  while reserve holds at least 70% of its peak, building a position far
+  larger than any single order permits.
 - **Cut losers, never cap winners.** Reserve collapse from peak, a deep
   price drawdown, a dead coin, or an over-long hold exits the whole
   position. Near completion the trailing exit tightens. There is no
