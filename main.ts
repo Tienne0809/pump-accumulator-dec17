@@ -35,11 +35,13 @@ const P = {
   minBuyers: 15, // distinct buyers in the recent flow window: breadth is the signal
   flowWindow: 240, // slots of flow examined at entry
   maxSellShare: 0.3, // sell share of recent flow that vetoes entry
+  velMin: 1.5, // reserve gained (SOL) over velWindow slots at entry: fast crossing only
+  velWindow: 60,
   creatorSellVetoReal: 25, // creator sold vetoes only below this reserve
-  budgetFrac: 0.6, // max spend into one coin, as a fraction of equity (compounds)
-  cashReserveSol: 0.25,
+  budgetFrac: 1.0, // max spend into one coin, as a fraction of equity (compounds)
+  cashReserveSol: 0.05,
   addMinRealFrac: 0.72, // stop adding if reserve fell below this x entry
-  addPeakFrac: 0.9, // stop adding once reserve slips below this x its peak
+  addPeakFrac: 0.7, // stop adding once reserve slips below this x its peak
   exitRealFrac: 0.42, // exit if reserve fell below this x peak reserve
   exitPriceDd: 0.4, // exit if price fell this far below its peak
   richReal: 76, // near completion: tighter trailing exit
@@ -84,6 +86,7 @@ interface Coin {
   lastTrade: number;
   creatorSold: boolean;
   flow: Flow[];
+  hist: { slot: number; real: number }[];
   evaluated: boolean; // entry crossing already decided
 }
 
@@ -124,7 +127,7 @@ function coin(mint: string, slot: number): Coin {
     c = {
       mint, creator: '', created: slot, complete: false, real: 0, vq: 0, vt: 0, price: 0,
       peakReal: 0, peakPrice: 0, lastTrade: slot, creatorSold: false,
-      flow: [], evaluated: false,
+      flow: [], hist: [], evaluated: false,
     };
     coins.set(mint, c);
   }
@@ -230,6 +233,10 @@ function handleBatch(msg: any): Order[] {
       if (c.price > c.peakPrice) c.peakPrice = c.price;
       const amt = n(e.quote_amount) / SOL;
       c.flow.push({ slot, buy: e.is_buy ? amt : 0, sell: e.is_buy ? 0 : amt, user: e.user ?? '' });
+      if (c.hist.length === 0 || slot - c.hist[c.hist.length - 1].slot >= 10) {
+        c.hist.push({ slot, real: c.real });
+        if (c.hist.length > 200) c.hist.splice(0, c.hist.length - 200);
+      }
       if (c.flow.length > 400) c.flow.splice(0, c.flow.length - 400);
       if (!e.is_buy && e.user === c.creator && c.creator) c.creatorSold = true;
     } else if (e.event === 'CompleteEvent') {
@@ -358,6 +365,9 @@ function handleBatch(msg: any): Order[] {
       if (c.creatorSold && c.real < P.creatorSellVetoReal) continue;
       const fs = flowStats(c, slot);
       if (fs.buyers < P.minBuyers || fs.sellShare > P.maxSellShare) continue;
+      let pastReal = 0;
+      for (const h of c.hist) if (h.slot <= slot - P.velWindow) pastReal = h.real;
+      if (c.real - pastReal < P.velMin) continue;
       cands.push(c);
     }
     cands.sort((a, b) => b.real - a.real);
